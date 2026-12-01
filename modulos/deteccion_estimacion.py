@@ -20,7 +20,7 @@ SKELETON_CONNECTIONS = [
 
 class PoseEstimator:
 
-    def __init__(self,model_path="yolo26n-pose.pt",confidence_threshold=0.25, keypoint_threshold=0.30,image_size=640):
+    def __init__(self,model_path="yolo26n-pose.pt",confidence_threshold=0.35, keypoint_threshold=0.30,image_size=640):
 
         #Cargar el archivo del modelo YOLO
         self.model = YOLO(model_path)

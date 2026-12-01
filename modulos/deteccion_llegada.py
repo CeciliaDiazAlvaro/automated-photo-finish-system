@@ -35,7 +35,7 @@ class FinishLineDetector:
                 previous_x, previous_frame = (
                     self.previous_positions[track_id]
                 )
-                """
+                
                 crossed_finish = (
                     previous_x < finish_x
                     and torso_x >= finish_x
@@ -45,6 +45,7 @@ class FinishLineDetector:
                     previous_x > finish_x
                     and torso_x <= finish_x
                 )
+                """
 
                 if crossed_finish:
 

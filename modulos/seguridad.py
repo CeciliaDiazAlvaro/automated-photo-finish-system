@@ -4,13 +4,10 @@ import numpy as np
 from collections import deque, Counter
 
 
-# ==================================================
-# 1. SHAPE CLASSIFICATION
-# ==================================================
-
 def classify_shape(contour, min_area=250):
     """
-    Classify a contour as triangle, circle, cross or unknown.
+    Función para clasificar la forma del área identificada.
+    Basado en las propiedades geométricas del controno
     """
 
     area = cv2.contourArea(contour)
@@ -23,16 +20,14 @@ def classify_shape(contour, min_area=250):
     if perimeter == 0:
         return "unknown"
 
-    # Polygon approximation
+    
     epsilon = 0.018 * perimeter
     approx = cv2.approxPolyDP(contour, epsilon, True)
 
     vertices = len(approx)
-
-    # Circularity
     circularity = (4 * np.pi * area) / (perimeter ** 2)
 
-    # Solidity
+
     hull = cv2.convexHull(contour)
     hull_area = cv2.contourArea(hull)
 
@@ -41,24 +36,20 @@ def classify_shape(contour, min_area=250):
 
     solidity = area / hull_area
 
-    # Bounding box
     x, y, w, h = cv2.boundingRect(contour)
 
     aspect_ratio = w / float(h)
     extent = area / float(w * h)
 
-    # Triangle
     if vertices == 3 and cv2.isContourConvex(approx):
         return "triangle"
 
-    # Circle
     if (
         circularity > 0.78
         and 0.75 < aspect_ratio < 1.33
     ):
         return "circle"
 
-    # Cross
     if (
         8 <= vertices <= 16
         and solidity < 0.88
@@ -70,25 +61,23 @@ def classify_shape(contour, min_area=250):
     return "unknown"
 
 
-# ==================================================
-# 2. SECURITY SYSTEM
-# ==================================================
 
 class SecuritySystem:
+    """
+    Clase con el funcionamiento del sistema de seguridad
+    """
 
-    def __init__(
-        self,
-        roi=(440, 160, 840, 560),
-        absence_threshold=15
-    ):
-
-        # Region of interest
+    def __init__(self,roi=(440, 160, 840, 560),absence_threshold=15):
+        """
+        Atributos:
+        -Región de interés
+        -Área mínima para iniciar evaluación
+        -Espacio de colores HSV
+        -Secuencia correcta de acceso
+        -Parámetros para mantener la continuidad del proceso
+        """
         self.roi_x1, self.roi_y1, self.roi_x2, self.roi_y2 = roi
-
-        # Minimum contour area
         self.min_area = 250
-
-        # Color ranges in HSV
         self.color_ranges = {
 
             "red": [
@@ -109,7 +98,6 @@ class SecuritySystem:
             ]
         }
 
-        # Expected color-shape sequence
         self.expected_sequence = [
             ("red", "cross"),
             ("yellow", "circle"),
@@ -117,35 +105,29 @@ class SecuritySystem:
             ("blue", "cross")
         ]
 
-        # Access state
         self.access_granted = False
         self.unlocked = False
 
-        # Registered sequence
         self.detected_sequence = []
 
-        # Card registration
         self.card_registered = False
         self.absence_frames = 0
         self.absence_threshold = absence_threshold
 
-        # Temporal validation
         self.detection_history = deque(maxlen=9)
         self.required_votes = 6
 
-        # Error display
         self.error_frames = 0
 
-        # Last detection
         self.last_detection = None
 
-    # --------------------------------------------------
-    # Detect the best colored shape
-    # --------------------------------------------------
 
     def detect_shape(self, roi):
+        """
+        Función para detectar la forma de la región de color identificada
+        """
 
-        # Smooth image to reduce noise
+        
         blurred = cv2.GaussianBlur(
             roi,
             (5, 5),
@@ -161,7 +143,6 @@ class SecuritySystem:
         best_contour = None
         best_area = self.min_area
 
-        # Morphological kernels
         kernel_open = np.ones((3, 3), np.uint8)
         kernel_close = np.ones((5, 5), np.uint8)
 
@@ -172,7 +153,6 @@ class SecuritySystem:
                 dtype=np.uint8
             )
 
-            # Combine HSV ranges
             for lower, upper in ranges:
 
                 current_mask = cv2.inRange(
@@ -186,14 +166,12 @@ class SecuritySystem:
                     current_mask
                 )
 
-            # Remove small noise
             mask = cv2.morphologyEx(
                 mask,
                 cv2.MORPH_OPEN,
                 kernel_open
             )
 
-            # Connect small gaps
             mask = cv2.morphologyEx(
                 mask,
                 cv2.MORPH_CLOSE,
@@ -227,15 +205,13 @@ class SecuritySystem:
 
         return best_detection, best_contour
 
-    # --------------------------------------------------
-    # Process one frame
-    # --------------------------------------------------
-
     def update(self, frame):
+        """
+        Función para el procesamiento de los frames
+        """
 
         output = frame.copy()
 
-        # Extract ROI
         roi = frame[
             self.roi_y1:self.roi_y2,
             self.roi_x1:self.roi_x2
@@ -246,12 +222,10 @@ class SecuritySystem:
                 "The security ROI is outside the frame boundaries."
             )
 
-        # Detect color and shape
         detection, contour = self.detect_shape(roi)
 
         self.last_detection = detection
 
-        # Draw detected contour
         if contour is not None:
 
             contour_global = contour.copy()
@@ -267,9 +241,6 @@ class SecuritySystem:
                 2
             )
 
-        # --------------------------------------------------
-        # Temporal validation and card registration
-        # --------------------------------------------------
 
         if detection is not None:
 
@@ -285,15 +256,10 @@ class SecuritySystem:
 
             self.detection_history.append(None)
 
-            # Allow a new card after the previous one is removed
             if self.absence_frames >= self.absence_threshold:
 
                 self.card_registered = False
                 self.detection_history.clear()
-
-        # --------------------------------------------------
-        # Check temporal consensus
-        # --------------------------------------------------
 
         vote_counts = Counter(
             item
@@ -308,7 +274,6 @@ class SecuritySystem:
 
             stable_detection, stable_votes = vote_counts.most_common(1)[0]
 
-        # Register only after sufficient agreement
         if (
             not self.card_registered
             and not self.unlocked

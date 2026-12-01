@@ -17,7 +17,7 @@ from modulos.seguridad import SecuritySystem
 PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 VIDEO_PATH = os.path.join(
-    PROJECT_DIR, "data", "videos", "prueba.mp4"
+    PROJECT_DIR, "data", "videos", "demo.mp4"
 )
 
 MODEL_PATH = os.path.join(
@@ -37,7 +37,7 @@ SECURITY_CAMERA_INDEX = 0
 SECURITY_WINDOW_NAME = "Security Camera"
 
 # Finish line position
-FINISH_X_RATIO = 0.1
+FINISH_X_RATIO = 0.75
 
 # Photo-finish configuration
 STRIP_WIDTH = 4
