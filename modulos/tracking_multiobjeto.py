@@ -4,6 +4,29 @@ from scipy.optimize import linear_sum_assignment
 from modulos.kalman_tracker import KalmanTracker
 
 
+# ==================================================
+# RUNNER CONFIGURATION
+# ==================================================
+
+RUNNER_IDENTITIES = {
+    "Cecilia": {
+        "detection_label": "Cecilia",
+    },
+    "Fer": {
+        "detection_label": "Fer",
+    }
+}
+
+# Minimum number of consistent observations
+MIN_IDENTITY_VOTES = 2
+
+# Minimum accumulated score to assign an identity
+MIN_IDENTITY_SCORE = 0.08
+
+# Minimum difference between competing identities
+MIN_IDENTITY_MARGIN = 0.02
+
+
 class Track:
 
     def __init__(self, track_id, detection):
@@ -28,6 +51,87 @@ class Track:
         # Tracking state
         self.missed_frames = 0
         self.detected = True
+
+        # Runner identity
+        self.identity = None
+
+        # Create scores and votes dynamically
+        self.identity_scores = {
+            runner: 0.0
+            for runner in RUNNER_IDENTITIES
+        }
+
+        self.identity_votes = {
+            runner: 0
+            for runner in RUNNER_IDENTITIES
+        }
+
+        # Process the initial identity observation
+        self.update_identity(detection)
+
+    # --------------------------------------------------
+    # Update runner identity
+    # --------------------------------------------------
+
+    def update_identity(self, detection):
+
+        detection_identity = detection.get("identity")
+        score = detection.get("identity_score", 0.0)
+
+        if score <= 0:
+            return
+
+        # Match the detector label with a configured runner
+        runner_id = None
+
+        for runner, configuration in RUNNER_IDENTITIES.items():
+
+            if configuration["detection_label"] == detection_identity:
+                runner_id = runner
+                break
+
+        if runner_id is None:
+            return
+
+        # Accumulate evidence
+        self.identity_scores[runner_id] += score
+        self.identity_votes[runner_id] += 1
+
+        # Do not change an already assigned identity
+        if self.identity is not None:
+            return
+
+        # Compare the accumulated evidence
+        current_score = self.identity_scores[runner_id]
+        current_votes = self.identity_votes[runner_id]
+
+        other_scores = [
+            value
+            for other_runner, value in self.identity_scores.items()
+            if other_runner != runner_id
+        ]
+
+        highest_other_score = max(other_scores, default=0.0)
+
+        # Check whether the evidence is sufficient
+        enough_votes = current_votes >= MIN_IDENTITY_VOTES
+
+        strong_enough = current_score >= MIN_IDENTITY_SCORE
+
+        clear_difference = (
+            current_score - highest_other_score
+            >= MIN_IDENTITY_MARGIN
+        )
+
+        if (
+            enough_votes
+            and clear_difference
+        ) or (
+            strong_enough
+            and clear_difference
+        ):
+
+            self.identity = RUNNER_IDENTITIES[runner_id]["detection_label"]
 
 
 class MultiObjectTracker:
@@ -89,8 +193,7 @@ class MultiObjectTracker:
         return intersection_area / union_area
 
     # --------------------------------------------------
-    # Move a bounding box according to a predicted
-    # displacement
+    # Move bounding box according to predicted displacement
     # --------------------------------------------------
 
     @staticmethod
@@ -106,7 +209,7 @@ class MultiObjectTracker:
         )
 
     # --------------------------------------------------
-    # Update all tracks using the new detections
+    # Update all tracks using new detections
     # --------------------------------------------------
 
     def update(self, detections):
@@ -116,10 +219,7 @@ class MultiObjectTracker:
         predictions = {}
         predicted_boxes = {}
 
-        # --------------------------------------------------
-        # 1. Predict the position of existing tracks
-        # --------------------------------------------------
-
+        # 1. Predict existing track positions
         for track_id in track_ids:
 
             track = self.tracks[track_id]
@@ -131,7 +231,6 @@ class MultiObjectTracker:
                 predicted_y
             )
 
-            # Predict the bounding box displacement
             dx = predicted_x - track.x
             dy = predicted_y - track.y
 
@@ -143,10 +242,7 @@ class MultiObjectTracker:
 
             track.detected = False
 
-        # --------------------------------------------------
-        # 2. Build the association cost matrix
-        # --------------------------------------------------
-
+        # 2. Build association cost matrix
         num_tracks = len(track_ids)
         num_detections = len(detections)
 
@@ -172,28 +268,23 @@ class MultiObjectTracker:
 
                     cx, cy = detection["centroid"]
 
-                    # Distance between predicted and observed centres
                     distance = np.sqrt(
                         (pred_x - cx) ** 2 +
                         (pred_y - cy) ** 2
                     )
 
-                    # Reject associations that are too far away
                     if distance > self.max_distance:
                         continue
 
-                    # Normalize distance to the interval [0, 1]
                     normalized_distance = (
                         distance / self.max_distance
                     )
 
-                    # Compare the predicted and detected bounding boxes
                     iou = self.calculate_iou(
                         predicted_bbox,
                         detection["bbox"]
                     )
 
-                    # Geometric association cost
                     cost = (
                         self.distance_weight * normalized_distance
                         +
@@ -202,17 +293,13 @@ class MultiObjectTracker:
 
                     cost_matrix[row, col] = cost
 
-            # --------------------------------------------------
             # 3. Hungarian assignment
-            # --------------------------------------------------
-
             assigned_rows, assigned_cols = linear_sum_assignment(
                 cost_matrix
             )
 
             for row, col in zip(assigned_rows, assigned_cols):
 
-                # Ignore invalid associations
                 if cost_matrix[row, col] >= invalid_cost:
                     continue
 
@@ -220,7 +307,7 @@ class MultiObjectTracker:
                 track = self.tracks[track_id]
                 detection = detections[col]
 
-                # Correct Kalman prediction using the detection
+                # Correct Kalman prediction
                 cx, cy = detection["centroid"]
 
                 corrected_x, corrected_y = track.kalman.correct(
@@ -231,11 +318,14 @@ class MultiObjectTracker:
                 track.x = corrected_x
                 track.y = corrected_y
 
-                # Update bounding box and pose information
+                # Update bounding box and pose
                 track.bbox = detection["bbox"]
 
                 track.keypoints = detection["keypoints"].copy()
                 track.torso_position = detection["torso_position"]
+
+                # Update identity
+                track.update_identity(detection)
 
                 # Update tracking state
                 track.missed_frames = 0
@@ -244,10 +334,7 @@ class MultiObjectTracker:
                 assigned_tracks.add(track_id)
                 assigned_detections.add(col)
 
-        # --------------------------------------------------
         # 4. Handle tracks without an associated detection
-        # --------------------------------------------------
-
         for track_id in track_ids:
 
             if track_id not in assigned_tracks:
@@ -256,7 +343,6 @@ class MultiObjectTracker:
 
                 predicted_x, predicted_y = predictions[track_id]
 
-                # Move the bounding box according to the prediction
                 dx = predicted_x - track.x
                 dy = predicted_y - track.y
 
@@ -271,10 +357,7 @@ class MultiObjectTracker:
 
                 track.missed_frames += 1
 
-        # --------------------------------------------------
         # 5. Create tracks for unmatched detections
-        # --------------------------------------------------
-
         for detection_index, detection in enumerate(detections):
 
             if detection_index not in assigned_detections:
@@ -288,10 +371,7 @@ class MultiObjectTracker:
 
                 self.next_id += 1
 
-        # --------------------------------------------------
-        # 6. Remove tracks lost for too many frames
-        # --------------------------------------------------
-
+        # 6. Remove lost tracks
         lost_tracks = [
             track_id
             for track_id, track in self.tracks.items()
@@ -301,16 +381,16 @@ class MultiObjectTracker:
         for track_id in lost_tracks:
             del self.tracks[track_id]
 
-        # --------------------------------------------------
         # 7. Return active tracks
-        # --------------------------------------------------
-
         results = []
 
         for track in self.tracks.values():
 
             results.append({
                 "id": track.id,
+                "identity": track.identity,
+                "identity_scores": track.identity_scores.copy(),
+                "identity_votes": track.identity_votes.copy(),
                 "bbox": track.bbox,
                 "centroid": (track.x, track.y),
                 "keypoints": track.keypoints,

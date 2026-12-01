@@ -7,6 +7,7 @@ from modulos.procesamiento_video import VideoProcessor
 from modulos.deteccion_estimacion import PoseEstimator
 from modulos.tracking_multiobjeto import MultiObjectTracker
 from modulos.deteccion_llegada import FinishLineDetector
+from modulos.identificacion_corredores import RunnerIdentifier
 from modulos.seguridad import SecuritySystem
 
 
@@ -31,13 +32,13 @@ CALIBRATION_PATH = os.path.join(
 # Camera calibration
 USE_CALIBRATION = False
 
-# SECURITY CONFIGURATION
+# Security configuration
 SECURITY_MODE = "camera"  # "camera" or "video"
 SECURITY_CAMERA_INDEX = 0
 SECURITY_WINDOW_NAME = "Security Camera"
 
 # Finish line position
-FINISH_X_RATIO = 0.75
+FINISH_X_RATIO = 0.77
 
 # Photo-finish configuration
 STRIP_WIDTH = 4
@@ -50,7 +51,7 @@ PHOTO_FINISH_PATH = os.path.join(
 )
 
 # Tracking parameters
-MAX_DISTANCE = 80
+MAX_DISTANCE = 150
 MAX_MISSED = 10
 DISTANCE_WEIGHT = 0.7
 IOU_WEIGHT = 0.3
@@ -92,10 +93,7 @@ def generate_photo_finish(strips, finish_order):
         print("No image strips available.")
         return
 
-    # ----------------------------------------------
     # Build temporal image
-    # ----------------------------------------------
-
     photo_finish = np.concatenate(
         strips,
         axis=1
@@ -106,10 +104,7 @@ def generate_photo_finish(strips, finish_order):
     print("\nGenerating photo-finish...")
     print(f"Image dimensions: {image_width} x {image_height}")
 
-    # ----------------------------------------------
     # Marker colors (BGR)
-    # ----------------------------------------------
-
     marker_colors = [
         (200, 120, 50),
         (80, 180, 80),
@@ -118,14 +113,8 @@ def generate_photo_finish(strips, finish_order):
         (50, 200, 220)
     ]
 
-    # ----------------------------------------------
     # Draw finish markers
-    # ----------------------------------------------
-
     for index, runner in enumerate(finish_order):
-
-        # Convert interpolated crossing frame
-        # into the horizontal image coordinate
 
         marker_x = int(round(
             (runner["frame"] - 1) * STRIP_WIDTH
@@ -148,12 +137,16 @@ def generate_photo_finish(strips, finish_order):
             2
         )
 
-        # ------------------------------------------
         # Runner label
-        # ------------------------------------------
+        identity = runner.get("identity")
+
+        if identity is not None:
+            runner_name = identity
+        else:
+            runner_name = f"RUNNER {runner['id']}"
 
         label = (
-            f"RUNNER {runner['id']} "
+            f"{runner_name} "
             f"- {runner['time']:.3f}s"
         )
 
@@ -201,10 +194,7 @@ def generate_photo_finish(strips, finish_order):
             cv2.LINE_AA
         )
 
-    # ----------------------------------------------
     # Save photo-finish
-    # ----------------------------------------------
-
     os.makedirs(
         os.path.dirname(PHOTO_FINISH_PATH),
         exist_ok=True
@@ -219,11 +209,6 @@ def generate_photo_finish(strips, finish_order):
         raise IOError("Could not save photo-finish image.")
 
     print(f"Photo-finish saved at: {PHOTO_FINISH_PATH}")
-
-        # ----------------------------------------------
-    # Photo-finish saved without displaying it
-    # ----------------------------------------------
-
     print("\nPhoto-finish generated and saved.")
 
 
@@ -394,7 +379,15 @@ def main():
         )
 
         # ==================================================
-        # 4.4 INITIALIZE MULTI-OBJECT TRACKER
+        # 4.4 INITIALIZE RUNNER IDENTIFIER
+        # ==================================================
+
+        runner_identifier = RunnerIdentifier()
+
+        print("Runner identification initialized.")
+
+        # ==================================================
+        # 4.5 INITIALIZE MULTI-OBJECT TRACKER
         # ==================================================
 
         tracker = MultiObjectTracker(
@@ -405,7 +398,7 @@ def main():
         )
 
         # ==================================================
-        # 4.5 INITIALIZE DISPLAY WINDOW
+        # 4.6 INITIALIZE DISPLAY WINDOW
         # ==================================================
 
         cv2.namedWindow(
@@ -472,13 +465,29 @@ def main():
             detections = pose_estimator.detect(frame)
 
             # ==================================================
-            # 7. MULTI-OBJECT TRACKING
+            # 7. RUNNER IDENTIFICATION
+            # ==================================================
+
+            for detection in detections:
+
+                identity, identity_score = (
+                    runner_identifier.identify(
+                        frame,
+                        detection
+                    )
+                )
+
+                detection["identity"] = identity
+                detection["identity_score"] = identity_score
+
+            # ==================================================
+            # 8. MULTI-OBJECT TRACKING
             # ==================================================
 
             tracks = tracker.update(detections)
 
             # ==================================================
-            # 8. FINISH LINE DETECTION
+            # 9. FINISH LINE DETECTION
             # ==================================================
 
             new_finishers = finish_detector.update(
@@ -490,13 +499,20 @@ def main():
 
             for runner in new_finishers:
 
+                identity = runner.get("identity")
+
+                if identity is not None:
+                    runner_name = identity
+                else:
+                    runner_name = f"Runner {runner['id']}"
+
                 print(
-                    f"Runner {runner['id']} finished "
+                    f"{runner_name} finished "
                     f"at {runner['time']:.3f} seconds."
                 )
 
             # ==================================================
-            # 9. DRAW TRACKING RESULTS
+            # 10. DRAW TRACKING RESULTS
             # ==================================================
 
             output = frame.copy()
@@ -508,6 +524,8 @@ def main():
                 track_id = track["id"]
                 detected = track["detected"]
                 missed_frames = track["missed_frames"]
+
+                identity = track.get("identity")
 
                 if detected:
 
@@ -526,8 +544,11 @@ def main():
                     2
                 )
 
-                # Draw runner ID
-                label = f"RUNNER {track_id}"
+                # Draw runner identity
+                if identity is not None:
+                    label = identity
+                else:
+                    label = f"RUNNER {track_id}"
 
                 if not detected:
                     label += f" ({missed_frames})"
@@ -558,7 +579,7 @@ def main():
                     )
 
             # ==================================================
-            # 10. DISPLAY STATISTICS
+            # 11. DISPLAY STATISTICS
             # ==================================================
 
             # Active tracks
@@ -600,7 +621,7 @@ def main():
             )
 
             # ==================================================
-            # 11. RESIZE FRAME AND DRAW FINISH LINE
+            # 12. RESIZE FRAME AND DRAW FINISH LINE
             # ==================================================
 
             display_frame = cv2.resize(
@@ -627,7 +648,7 @@ def main():
             )
 
             # ==================================================
-            # 12. KEYBOARD CONTROL
+            # 13. KEYBOARD CONTROL
             # ==================================================
 
             key = cv2.waitKey(1) & 0xFF
@@ -638,7 +659,7 @@ def main():
     finally:
 
         # ==================================================
-        # 13. RELEASE VIDEO RESOURCES
+        # 14. RELEASE VIDEO RESOURCES
         # ==================================================
 
         if processor is not None:
@@ -650,7 +671,7 @@ def main():
         cv2.destroyAllWindows()
 
     # ==================================================
-    # 14. GENERATE PHOTO-FINISH
+    # 15. GENERATE PHOTO-FINISH
     # ==================================================
 
     generate_photo_finish(
@@ -659,7 +680,7 @@ def main():
     )
 
     # ==================================================
-    # 15. DISPLAY FINAL FINISH ORDER
+    # 16. DISPLAY FINAL FINISH ORDER
     # ==================================================
 
     print("\nProcessing finished.")
@@ -679,8 +700,7 @@ def main():
         cv2.FONT_HERSHEY_SIMPLEX,
         1.5,
         (255, 255, 255),
-        3,
-        cv2.LINE_AA
+        3
     )
 
     # Display runners
@@ -688,8 +708,15 @@ def main():
         finish_detector.finish_order
     ):
 
+        identity = runner.get("identity")
+
+        if identity is not None:
+            runner_name = identity
+        else:
+            runner_name = f"Runner {runner['id']}"
+
         text = (
-            f"{index + 1}. Runner {runner['id']} "
+            f"{index + 1}. {runner_name} "
             f"- {runner['time']:.3f} s"
         )
 
@@ -705,7 +732,7 @@ def main():
         )
 
         print(
-            f"{index + 1}. Runner {runner['id']} "
+            f"{index + 1}. {runner_name} "
             f": {runner['time']:.4f} s"
         )
 
@@ -722,7 +749,7 @@ def main():
 
 
 # ==================================================
-# 16. PROGRAM ENTRY POINT
+# 17. PROGRAM ENTRY POINT
 # ==================================================
 
 if __name__ == "__main__":

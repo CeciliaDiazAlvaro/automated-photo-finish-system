@@ -1,10 +1,12 @@
+
 class FinishLineDetector:
 
     def __init__(self):
 
-        #última posición observada de cada corredor con su correspondiente fotograma
+        # Last observed position of each runner and its corresponding frame
         self.previous_positions = {}
-        #Guardar la clasificación 
+
+        # Store the classification
         self.finished_runners = set()
         self.finish_order = []
 
@@ -27,29 +29,20 @@ class FinishLineDetector:
             if track_id in self.finished_runners:
                 continue
 
-            if not detected:
-                continue
-
             if track_id in self.previous_positions:
 
                 previous_x, previous_frame = (
                     self.previous_positions[track_id]
                 )
-                
+
                 crossed_finish = (
                     previous_x < finish_x
                     and torso_x >= finish_x
                 )
-                """
-                crossed_finish = (
-                    previous_x > finish_x
-                    and torso_x <= finish_x
-                )
-                """
 
                 if crossed_finish:
 
-                    #Estimación de la posición y frame de llegada
+                    # Estimate the crossing position and frame
                     alpha = (
                         (finish_x - previous_x)
                         / (torso_x - previous_x)
@@ -67,6 +60,7 @@ class FinishLineDetector:
 
                     finish_record = {
                         "id": track_id,
+                        "identity": track.get("identity"),
                         "frame": crossing_frame,
                         "time": crossing_time,
                         "x": finish_x
