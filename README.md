@@ -194,8 +194,7 @@ La estructura de referencia del proyecto es la siguiente:
 automated-photo-finish-system/
 │
 ├── main.py
-├── main_sin_seguridad.py
-│
+|
 ├── modulos/
 │   ├── procesamiento_video.py
 │   ├── deteccion_estimacion.py
@@ -293,12 +292,6 @@ Para ejecutar la versión principal:
 
 ```bash
 python main.py
-```
-
-Para ejecutar la variante sin el sistema de seguridad:
-
-```bash
-python main_sin_seguridad.py
 ```
 
 Durante el procesamiento se puede pulsar `q` o `ESC` para salir.
