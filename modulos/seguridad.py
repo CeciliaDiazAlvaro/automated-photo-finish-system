@@ -44,18 +44,10 @@ def classify_shape(contour, min_area=250):
     if vertices == 3 and cv2.isContourConvex(approx):
         return "triangle"
 
-    if (
-        circularity > 0.78
-        and 0.75 < aspect_ratio < 1.33
-    ):
+    if (circularity > 0.78 and 0.75 < aspect_ratio < 1.33):
         return "circle"
 
-    if (
-        8 <= vertices <= 16
-        and solidity < 0.88
-        and 0.65 < aspect_ratio < 1.55
-        and 0.25 < extent < 0.75
-    ):
+    if (8 <= vertices <= 16 and solidity < 0.88 and 0.65 < aspect_ratio < 1.55 and 0.25 < extent < 0.75):
         return "cross"
 
     return "unknown"
@@ -78,24 +70,12 @@ class SecuritySystem:
         """
         self.roi_x1, self.roi_y1, self.roi_x2, self.roi_y2 = roi
         self.min_area = 250
+
         self.color_ranges = {
-
-            "red": [
-                (np.array([0, 100, 80]), np.array([10, 255, 255])),
-                (np.array([170, 100, 80]), np.array([179, 255, 255]))
-            ],
-
-            "yellow": [
-                (np.array([20, 100, 100]), np.array([35, 255, 255]))
-            ],
-
-            "green": [
-                (np.array([36, 70, 50]), np.array([85, 255, 255]))
-            ],
-
-            "blue": [
-                (np.array([90, 80, 50]), np.array([130, 255, 255]))
-            ]
+            "red": [(np.array([0, 100, 80]), np.array([10, 255, 255])), (np.array([170, 100, 80]), np.array([179, 255, 255]))],
+            "yellow": [(np.array([20, 100, 100]), np.array([35, 255, 255]))],
+            "green": [(np.array([36, 70, 50]), np.array([85, 255, 255]))],
+            "blue": [(np.array([90, 80, 50]), np.array([130, 255, 255]))]
         }
 
         self.expected_sequence = [
@@ -128,16 +108,8 @@ class SecuritySystem:
         """
 
         
-        blurred = cv2.GaussianBlur(
-            roi,
-            (5, 5),
-            0
-        )
-
-        hsv = cv2.cvtColor(
-            blurred,
-            cv2.COLOR_BGR2HSV
-        )
+        blurred = cv2.GaussianBlur(roi, (5, 5), 0)
+        hsv = cv2.cvtColor(blurred,cv2.COLOR_BGR2HSV)
 
         best_detection = None
         best_contour = None
@@ -148,41 +120,17 @@ class SecuritySystem:
 
         for color, ranges in self.color_ranges.items():
 
-            mask = np.zeros(
-                hsv.shape[:2],
-                dtype=np.uint8
-            )
+            mask = np.zeros(hsv.shape[:2],dtype=np.uint8)
 
             for lower, upper in ranges:
+                current_mask = cv2.inRange(hsv,lower,upper)
+                mask = cv2.bitwise_or( mask,current_mask)
 
-                current_mask = cv2.inRange(
-                    hsv,
-                    lower,
-                    upper
-                )
+            mask = cv2.morphologyEx(mask,cv2.MORPH_OPEN,kernel_open)
 
-                mask = cv2.bitwise_or(
-                    mask,
-                    current_mask
-                )
+            mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE,kernel_close)
 
-            mask = cv2.morphologyEx(
-                mask,
-                cv2.MORPH_OPEN,
-                kernel_open
-            )
-
-            mask = cv2.morphologyEx(
-                mask,
-                cv2.MORPH_CLOSE,
-                kernel_close
-            )
-
-            contours, _ = cv2.findContours(
-                mask,
-                cv2.RETR_EXTERNAL,
-                cv2.CHAIN_APPROX_SIMPLE
-            )
+            contours, _ = cv2.findContours(mask,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
 
             for contour in contours:
 
@@ -191,10 +139,7 @@ class SecuritySystem:
                 if area <= best_area:
                     continue
 
-                shape = classify_shape(
-                    contour,
-                    self.min_area
-                )
+                shape = classify_shape(contour,self.min_area)
 
                 if shape == "unknown":
                     continue
@@ -212,15 +157,10 @@ class SecuritySystem:
 
         output = frame.copy()
 
-        roi = frame[
-            self.roi_y1:self.roi_y2,
-            self.roi_x1:self.roi_x2
-        ]
+        roi = frame[self.roi_y1:self.roi_y2,self.roi_x1:self.roi_x2]
 
         if roi.size == 0:
-            raise ValueError(
-                "The security ROI is outside the frame boundaries."
-            )
+            raise ValueError("The security ROI is outside the frame boundaries." )
 
         detection, contour = self.detect_shape(roi)
 
@@ -233,13 +173,7 @@ class SecuritySystem:
             contour_global[:, 0, 0] += self.roi_x1
             contour_global[:, 0, 1] += self.roi_y1
 
-            cv2.drawContours(
-                output,
-                [contour_global],
-                -1,
-                (0, 255, 0),
-                2
-            )
+            cv2.drawContours(output,[contour_global],-1,(0, 255, 0),2)
 
 
         if detection is not None:
@@ -261,11 +195,7 @@ class SecuritySystem:
                 self.card_registered = False
                 self.detection_history.clear()
 
-        vote_counts = Counter(
-            item
-            for item in self.detection_history
-            if item is not None
-        )
+        vote_counts = Counter(item for item in self.detection_history if item is not None)
 
         stable_detection = None
         stable_votes = 0
@@ -274,14 +204,7 @@ class SecuritySystem:
 
             stable_detection, stable_votes = vote_counts.most_common(1)[0]
 
-        if (
-            not self.card_registered
-            and not self.unlocked
-            and detection is not None
-            and detection == stable_detection
-            and stable_votes >= self.required_votes
-        ):
-
+        if (not self.card_registered and not self.unlocked and detection is not None and detection == stable_detection and stable_votes >= self.required_votes):
             self.card_registered = True
 
             detected_item = stable_detection
@@ -317,65 +240,27 @@ class SecuritySystem:
 
                     print("ACCESS GRANTED")
 
-        # --------------------------------------------------
-        # Display detection information
-        # --------------------------------------------------
 
         if detection is not None:
 
             color, shape = detection
 
-            detection_text = (
-                f"Detected: {color.upper()} - {shape.upper()}"
-            )
+            detection_text = ( f"Detected: {color.upper()} - {shape.upper()}" )
 
         else:
 
             detection_text = "Detected: NONE"
 
-        cv2.putText(
-            output,
-            detection_text,
-            (30, 40),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.7,
-            (255, 255, 255),
-            2
-        )
+        cv2.putText(output, detection_text, (30, 40), cv2.FONT_HERSHEY_SIMPLEX,  0.7, (255, 255, 255), 2 )
 
-        # Display temporal validation
-        cv2.putText(
-            output,
-            f"Stable votes: {stable_votes}/{self.required_votes}",
-            (30, 75),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.65,
-            (255, 255, 255),
-            2
-        )
+        cv2.putText( output, f"Stable votes: {stable_votes}/{self.required_votes}",  (30, 75), cv2.FONT_HERSHEY_SIMPLEX,  0.65,  (255, 255, 255), 2 )
 
-        # Display sequence
-        sequence_text = " -> ".join(
-            f"{color.upper()} {shape.upper()}"
-            for color, shape in self.detected_sequence
-        )
+        sequence_text = " -> ".join( f"{color.upper()} {shape.upper()}" for color, shape in self.detected_sequence)
 
         if not sequence_text:
             sequence_text = "Empty"
 
-        cv2.putText(
-            output,
-            f"Sequence: {sequence_text}",
-            (30, 110),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.55,
-            (255, 255, 255),
-            2
-        )
-
-        # --------------------------------------------------
-        # Access status
-        # --------------------------------------------------
+        cv2.putText( output, f"Sequence: {sequence_text}", (30, 110),  cv2.FONT_HERSHEY_SIMPLEX, 0.55,  (255, 255, 255), 2)
 
         if self.unlocked:
 
@@ -394,43 +279,14 @@ class SecuritySystem:
             status_text = "ACCESS LOCKED"
             status_color = (0, 165, 255)
 
-        cv2.putText(
-            output,
-            status_text,
-            (30, 150),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.8,
-            status_color,
-            2
-        )
+        cv2.putText( output, status_text, (30, 150), cv2.FONT_HERSHEY_SIMPLEX, 0.8, status_color,  2)
 
-        # --------------------------------------------------
-        # Draw ROI
-        # --------------------------------------------------
+        cv2.rectangle( output,(self.roi_x1, self.roi_y1), (self.roi_x2, self.roi_y2), (255, 255, 255), 2 )
 
-        cv2.rectangle(
-            output,
-            (self.roi_x1, self.roi_y1),
-            (self.roi_x2, self.roi_y2),
-            (255, 255, 255),
-            2
-        )
-
-        cv2.putText(
-            output,
-            "Place the card here",
-            (self.roi_x1, self.roi_y1 - 10),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.7,
-            (255, 255, 255),
-            2
-        )
+        cv2.putText( output, "Place the card here", (self.roi_x1, self.roi_y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.7,(255, 255, 255), 2 )
 
         return output
 
-    # --------------------------------------------------
-    # Reset security system
-    # --------------------------------------------------
 
     def reset(self):
 

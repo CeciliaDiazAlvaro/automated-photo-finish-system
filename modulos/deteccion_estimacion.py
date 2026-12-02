@@ -98,9 +98,7 @@ class PoseEstimator:
         torso_points = keypoints[torso_indices]
 
     
-        valid_points = torso_points[
-            torso_points[:, 2] >= self.keypoint_threshold
-        ]
+        valid_points = torso_points[ torso_points[:, 2] >= self.keypoint_threshold ]
 
         
         if len(valid_points) < 2:
@@ -127,48 +125,21 @@ class PoseEstimator:
 
             confidence = detection["confidence"]
 
-            # Draw bounding box
-            cv2.rectangle(
-                output,
-                (x, y),
-                (x + width, y + height),
-                (0, 180, 0),
-                2
-            )
+            cv2.rectangle( output, (x, y), (x + width, y + height), (0, 180, 0), 2 )
 
-            # Draw detection confidence
             label = f"Runner: {confidence:.2f}"
 
-            cv2.putText(
-                output,
-                label,
-                (x, max(20, y - 10)),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.5,
-                (0, 180, 0),
-                2
-            )
+            cv2.putText( output, label,  (x, max(20, y - 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 180, 0),2 )
 
-            # Draw skeleton connections
             for point_a, point_b in SKELETON_CONNECTIONS:
 
                 x1, y1, conf1 = keypoints[point_a]
                 x2, y2, conf2 = keypoints[point_b]
 
-                if (
-                    conf1 >= self.keypoint_threshold
-                    and conf2 >= self.keypoint_threshold
-                ):
+                if (conf1 >= self.keypoint_threshold and conf2 >= self.keypoint_threshold):
 
-                    cv2.line(
-                        output,
-                        (int(x1), int(y1)),
-                        (int(x2), int(y2)),
-                        (255, 255, 0),
-                        2
-                    )
+                    cv2.line( output, (int(x1), int(y1)), (int(x2), int(y2)),  (255, 255, 0), 2 )
 
-            # Draw individual keypoints
             for keypoint in keypoints:
 
                 point_x, point_y, point_confidence = keypoint
@@ -176,37 +147,16 @@ class PoseEstimator:
                 if point_confidence < self.keypoint_threshold:
                     continue
 
-                cv2.circle(
-                    output,
-                    (int(point_x), int(point_y)),
-                    4,
-                    (0, 0, 255),
-                    -1
-                )
+                cv2.circle(output, (int(point_x), int(point_y)), 4,  (0, 0, 255), -1 )
 
-            # Calculate and draw torso center
             torso_position = self.get_torso_position(detection)
 
             if torso_position is not None:
 
                 torso_x, torso_y = torso_position
 
-                cv2.circle(
-                    output,
-                    (torso_x, torso_y),
-                    8,
-                    (0, 0, 255),
-                    -1
-                )
+                cv2.circle(output, (torso_x, torso_y), 8, (0, 0, 255), -1 )
 
-                cv2.putText(
-                    output,
-                    "Checkpoint",
-                    (torso_x + 10, torso_y),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.5,
-                    (0, 0, 255),
-                    2
-                )
+                cv2.putText( output, "Checkpoint",  (torso_x + 10, torso_y),  cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 2 )
 
         return output

@@ -2,15 +2,21 @@
 class FinishLineDetector:
 
     def __init__(self):
+        """
+        Clase responsable de la detección del momento en que los corredores cruzan la línea de meta
 
-        # Last observed position of each runner and its corresponding frame
+        Atributos:
+        -Posición previa
+        -Clasificación
+        """
         self.previous_positions = {}
-
-        # Store the classification
         self.finished_runners = set()
         self.finish_order = []
 
     def update(self, tracks, finish_x, frame_number, fps):
+        """
+        Función para comprobar en cada fotograma si algún corredor ha cruzado la línea de meta
+        """
 
         new_finishers = []
 
@@ -31,29 +37,15 @@ class FinishLineDetector:
 
             if track_id in self.previous_positions:
 
-                previous_x, previous_frame = (
-                    self.previous_positions[track_id]
-                )
+                previous_x, previous_frame = (self.previous_positions[track_id] )
 
-                crossed_finish = (
-                    previous_x < finish_x
-                    and torso_x >= finish_x
-                )
+                crossed_finish = ( previous_x < finish_x and torso_x >= finish_x )
 
                 if crossed_finish:
 
-                    # Estimate the crossing position and frame
-                    alpha = (
-                        (finish_x - previous_x)
-                        / (torso_x - previous_x)
-                    )
-
-                    crossing_frame = (
-                        previous_frame
-                        + alpha * (frame_number - previous_frame)
-                    )
-
-                    # Convert crossing frame into video time
+                    #Estimación del momento y fotograma de llegada
+                    alpha = ( (finish_x - previous_x)  / (torso_x - previous_x) )
+                    crossing_frame = ( previous_frame + alpha * (frame_number - previous_frame) )
                     crossing_time = crossing_frame / fps
 
                     self.finished_runners.add(track_id)
@@ -66,19 +58,11 @@ class FinishLineDetector:
                         "x": finish_x
                     }
 
+                    #Clasificación de los corredores
                     self.finish_order.append(finish_record)
-
-                    # Sort runners by estimated crossing time
-                    self.finish_order.sort(
-                        key=lambda runner: runner["time"]
-                    )
-
+                    self.finish_order.sort( key=lambda runner: runner["time"])
                     new_finishers.append(finish_record)
 
-            # Update the last observed position and frame
-            self.previous_positions[track_id] = (
-                torso_x,
-                frame_number
-            )
+            self.previous_positions[track_id] = ( torso_x, frame_number )
 
         return new_finishers

@@ -6,47 +6,24 @@ import numpy as np
 class KalmanTracker:
 
     def __init__(self, initial_x, initial_y):
+        """
+        Clase con la implementación del filtro de Kalman
+        Basada en la realización de la práctica 5
+        """
 
         #Vector de estado [x,y, vx, vy]
         self.kalman = cv2.KalmanFilter(4, 2)
 
         #Matriz de  transición de estado
-        self.kalman.transitionMatrix = np.array([
-            [1, 0, 1, 0],
-            [0, 1, 0, 1],
-            [0, 0, 1, 0],
-            [0, 0, 0, 1]
-        ], dtype=np.float32)
-
+        self.kalman.transitionMatrix = np.array([ [1, 0, 1, 0], [0, 1, 0, 1],[0, 0, 1, 0],[0, 0, 0, 1]], dtype=np.float32)
         # Matriz de observación
-        self.kalman.measurementMatrix = np.array([
-            [1, 0, 0, 0],
-            [0, 1, 0, 0]
-        ], dtype=np.float32)
+        self.kalman.measurementMatrix = np.array([ [1, 0, 0, 0], [0, 1, 0, 0] ], dtype=np.float32)
 
         # Incertidumbre del modelo de movimiento
-        self.kalman.processNoiseCov = np.eye(
-            4,
-            dtype=np.float32
-        ) * 0.01
-
-        self.kalman.measurementNoiseCov = np.eye(
-            2,
-            dtype=np.float32
-        ) * 5.0
-
-
-        self.kalman.errorCovPost = np.eye(
-            4,
-            dtype=np.float32
-        )
-
-        self.kalman.statePost = np.array([
-            [initial_x],
-            [initial_y],
-            [0],
-            [0]
-        ], dtype=np.float32)
+        self.kalman.processNoiseCov = np.eye( 4, dtype=np.float32 ) * 0.01
+        self.kalman.measurementNoiseCov = np.eye( 2, dtype=np.float32 ) * 5.0
+        self.kalman.errorCovPost = np.eye( 4, dtype=np.float32 )
+        self.kalman.statePost = np.array([ [initial_x],[initial_y], [0], [0] ], dtype=np.float32)
 
     def predict(self):
         """

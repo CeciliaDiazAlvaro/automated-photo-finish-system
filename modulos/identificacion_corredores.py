@@ -1,108 +1,85 @@
 
 import cv2
 import numpy as np
+"""
+Módulo creado específicamente para la demostración
+Actualmente está muy restringido a los casos concretos que se tratan
+Pendiente de mejora en posible ampliación del proyecto en el futuro
+"""
+DEMO_RUNNER_PROFILES = {
+    "Cecilia": {"colors": { "pink": { "lower": [140, 50, 40], "upper": [179, 255, 255] }}},
+    "Fer": { "colors": { "blue": {  "lower": [90, 50, 40],"upper": [135, 255, 255] }}}
+    }
 
 
 class RunnerIdentifier:
 
-    def __init__(self):
+    def __init__(self,runner_profiles=None, minimum_color_ratio=0.025,minimum_color_difference=0.015):
+        """
+        Clase para identificar corredores según ciertas características especificadas por el usuario
+        """
 
-        # HSV range for vivid pink clothing
-        self.pink_lower = np.array([140, 50, 40])
-        self.pink_upper = np.array([179, 255, 255])
+        self.runner_profiles = runner_profiles or DEMO_RUNNER_PROFILES
 
-        # HSV range for blue clothing
-        self.blue_lower = np.array([90, 50, 40])
-        self.blue_upper = np.array([135, 255, 255])
+        self.minimum_color_ratio = minimum_color_ratio
+        self.minimum_color_difference = minimum_color_difference
 
-        # Minimum proportion of colored pixels
-        self.minimum_color_ratio = 0.025
+    def add_runner(self, name, colors):
+        """
+        Función básica para identificar nuevos corredores en base al color de su camiseta
+        """
 
-        # Minimum difference between pink and blue ratios
-        self.minimum_color_difference = 0.015
-
-    # --------------------------------------------------
-    # Extract torso region
-    # --------------------------------------------------
+        self.runner_profiles[name] = {"colors": colors}
 
     def get_torso_region(self, frame, detection):
+        """
+        Función para la extracción de la zona de torso
+        Consideramos esta la zona de interés por ser la camiseta el elemento más vistoso
+        Usamos la implementación del modelo YOLO
+        """
 
         image_height, image_width = frame.shape[:2]
 
         bbox = detection.get("bbox")
         keypoints = detection.get("keypoints")
 
-        # Read bounding box
         if bbox is not None:
             x, y, width, height = map(float, bbox)
         else:
             x, y, width, height = 0, 0, image_width, image_height
 
-        # Read YOLO Pose keypoints
         if keypoints is not None:
             keypoints = np.asarray(keypoints)
         else:
             keypoints = np.empty((0, 3))
 
-        valid_pose = (
-            keypoints.ndim == 2
-            and keypoints.shape[0] >= 13
-            and keypoints.shape[1] >= 3
-        )
+        valid_pose = ( keypoints.ndim == 2 and keypoints.shape[0] >= 13 and keypoints.shape[1] >= 3 )
 
         if valid_pose:
-
-            # COCO indices:
-            # 5, 6: shoulders
-            # 11, 12: hips
-
             shoulders = keypoints[[5, 6]]
             hips = keypoints[[11, 12]]
-
-            valid_shoulders = shoulders[
-                shoulders[:, 2] >= 0.25
-            ]
-
-            valid_hips = hips[
-                hips[:, 2] >= 0.25
-            ]
+            valid_shoulders = shoulders[shoulders[:, 2] >= 0.25 ]
+            valid_hips = hips[hips[:, 2] >= 0.25]
 
         else:
             valid_shoulders = np.empty((0, 3))
             valid_hips = np.empty((0, 3))
 
-        # Estimate torso using keypoints
-        if (
-            len(valid_shoulders) > 0
-            and len(valid_hips) > 0
-        ):
+        if ( len(valid_shoulders) > 0 and len(valid_hips) > 0):
 
             top_y = np.mean(valid_shoulders[:, 1])
             bottom_y = np.mean(valid_hips[:, 1])
-
-            center_x = np.mean(
-                np.concatenate(
-                    [valid_shoulders[:, 0], valid_hips[:, 0]]
-                )
-            )
+            center_x = np.mean( np.concatenate( [valid_shoulders[:, 0], valid_hips[:, 0]]))
 
             if bottom_y > top_y:
 
-                torso_width = max(
-                    width * 0.45,
-                    24
-                )
+                torso_width = max( width * 0.45,  24 )
 
                 x1 = int(center_x - torso_width / 2)
                 x2 = int(center_x + torso_width / 2)
 
-                y1 = int(
-                    top_y + (bottom_y - top_y) * 0.05
-                )
-
-                y2 = int(
-                    bottom_y - (bottom_y - top_y) * 0.05
-                )
+                y1 = int( top_y + (bottom_y - top_y) * 0.05 )
+                y2 = int( bottom_y - (bottom_y - top_y) * 0.05  )
 
             else:
                 x1 = x2 = y1 = y2 = 0
@@ -110,7 +87,7 @@ class RunnerIdentifier:
         else:
             x1 = x2 = y1 = y2 = 0
 
-        # Fallback: use bounding box
+
         if x2 <= x1 or y2 <= y1:
 
             x1 = int(x + width * 0.20)
@@ -119,7 +96,6 @@ class RunnerIdentifier:
             y1 = int(y + height * 0.22)
             y2 = int(y + height * 0.65)
 
-        # Keep coordinates inside the image
         x1 = max(0, min(x1, image_width))
         x2 = max(0, min(x2, image_width))
 
@@ -129,76 +105,64 @@ class RunnerIdentifier:
         if x2 <= x1 or y2 <= y1:
             return None
 
-        # Return cropped torso region
         return frame[y1:y2, x1:x2]
 
-    # --------------------------------------------------
-    # Identify runner using clothing color
-    # --------------------------------------------------
+
+
+    def calculate_color_ratio(self, hsv, colors):
+        """
+        Calculates the proportion of torso pixels matching the specified colors.
+        """
+
+        combined_mask = np.zeros(hsv.shape[:2], dtype=np.uint8)
+
+        for color in colors.values():
+
+            lower = np.array(color["lower"], dtype=np.uint8)
+            upper = np.array(color["upper"], dtype=np.uint8)
+
+            mask = cv2.inRange(hsv, lower, upper)
+
+            combined_mask = cv2.bitwise_or(combined_mask, mask)
+
+        return np.count_nonzero(combined_mask) / combined_mask.size
+
 
     def identify(self, frame, detection):
+        """
+        Función de identificación
+        Basada en la proporción del torso cubierta por el color de identificación especificado
+        """
 
-        torso = self.get_torso_region(
-            frame,
-            detection
-        )
+        torso = self.get_torso_region( frame,detection )
 
         if torso is None or torso.size == 0:
             return None, 0.0
 
-        hsv = cv2.cvtColor(
-            torso,
-            cv2.COLOR_BGR2HSV
-        )
+        hsv = cv2.cvtColor( torso, cv2.COLOR_BGR2HSV )
+        scores = {}
 
-        # Detect pink pixels
-        pink_mask = cv2.inRange(
-            hsv,
-            self.pink_lower,
-            self.pink_upper
-        )
+        for name, profile in self.runner_profiles.items():
 
-        # Detect blue pixels
-        blue_mask = cv2.inRange(
-            hsv,
-            self.blue_lower,
-            self.blue_upper
-        )
+            colors = profile.get("colors", [])
+            if not colors:
+                continue
 
-        total_pixels = torso.shape[0] * torso.shape[1]
+            score = self.calculate_color_ratio(hsv, colors )
+            scores[name] = score
 
-        if total_pixels == 0:
+        if not scores:
             return None, 0.0
 
-        pink_ratio = (
-            np.count_nonzero(pink_mask) / total_pixels
-        )
+        sorted_scores = sorted( scores.items(), key=lambda item: item[1], reverse=True )
+        best_name, best_score = sorted_scores[0]
+        second_score = ( sorted_scores[1][1] if len(sorted_scores) > 1 else 0.0 )
 
-        blue_ratio = (
-            np.count_nonzero(blue_mask) / total_pixels
-        )
+        confidence = best_score - second_score
+        if best_score < self.minimum_color_ratio:
+            return None, 0.0
 
-        identity = None
-        score = 0.0
+        if confidence < self.minimum_color_difference:
+            return None, 0.0
 
-        # Identify YOU
-        if (
-            pink_ratio >= self.minimum_color_ratio
-            and pink_ratio - blue_ratio
-            >= self.minimum_color_difference
-        ):
-
-            identity = "Cecilia"
-            score = pink_ratio - blue_ratio
-
-        # Identify FATHER
-        elif (
-            blue_ratio >= self.minimum_color_ratio
-            and blue_ratio - pink_ratio
-            >= self.minimum_color_difference
-        ):
-
-            identity = "Fer"
-            score = blue_ratio - pink_ratio
-
-        return identity, score
+        return best_name, confidence

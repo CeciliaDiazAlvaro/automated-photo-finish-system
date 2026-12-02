@@ -3,6 +3,9 @@ import cv2
 class VideoProcessor:
 
     def __init__(self, video_path):
+        """
+        Clase destinada a la lectura y procesamiento del vídeo
+        """
         #Abrimos el archivo de vídeo/cámara del ordenador
         self.video = cv2.VideoCapture(video_path)
 
@@ -17,9 +20,7 @@ class VideoProcessor:
         self.width = int(self.video.get(cv2.CAP_PROP_FRAME_WIDTH))
         self.height = int(self.video.get(cv2.CAP_PROP_FRAME_HEIGHT))
         #Tamaño del vídeo
-        self.total_frames = int(
-            self.video.get(cv2.CAP_PROP_FRAME_COUNT)
-        )
+        self.total_frames = int( self.video.get(cv2.CAP_PROP_FRAME_COUNT))
 
         self.frame_number = 0
 
@@ -53,24 +54,9 @@ class VideoProcessor:
 
         return frame
 
-    def to_grayscale(self, frame):
-        #ELIMINAR?
-        
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-
-        return gray
-
-    def reset(self):
-        #eliminar?
-       
-        self.video.set(cv2.CAP_PROP_POS_FRAMES, 0)
-        self.frame_number = 0
-
     def release(self):
         """
         Función para liberar los recursos una vez procesador el vídeo
         """
-
-        #ELIMINAR?
         self.video.release()
         cv2.destroyAllWindows()
