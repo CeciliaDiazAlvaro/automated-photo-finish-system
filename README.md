@@ -338,7 +338,7 @@ Entre las principales líneas de desarrollo futuro se encuentran:
 
 Proyecto desarrollado en el ámbito de la Ingeniería Matemática e Inteligencia Artificial, centrado en la aplicación de técnicas de visión por computador al seguimiento automatizado de atletas y la generación de imágenes de foto-finish.
 
-**Autores: Cecilia Díaz Álvaro, Marco De la Fuente Montero**
+**Autores:**
 
 - [CeciliaDiazAlvaro](https://github.com/CeciliaDiazAlvaro)
 - [MarcoDeLaFuenteMontero](https://github.com/MarcoDeLaFuenteMontero)
